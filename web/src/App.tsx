@@ -3150,17 +3150,37 @@ export function App() {
     return liveProject ? baseIdentity : null;
   }
 
-  async function openTaskInThread(task: Task) {
+  async function openTaskInThread(task: Task, launchProjectId?: string) {
     const standalone = !embedded || window.parent === window;
-    const projectless = task.projectId === GLOBAL_PROJECT_ID;
+    const projectless = !launchProjectId && task.projectId === GLOBAL_PROJECT_ID;
     const taskboardProject = projects.find((project) => project.id === task.projectId);
     const savedRemoteIdentity = projectCodexIdentities[task.projectId]?.codexProjectKind === "remote"
       ? projectCodexIdentities[task.projectId]
       : null;
     let codexProjectContext = savedRemoteIdentity
       ?? codexProjectContextForTaskProject(task.projectId);
+    if (launchProjectId) {
+      const destination = hostContext?.projects?.find((project) => project.id === launchProjectId);
+      if (!destination?.workspacePath || (
+        task.developmentContext?.type === "worktree"
+        && task.developmentContext.path !== destination.workspacePath
+      )) {
+        setActionError(text(
+          "请为本次启动选择与工单工作目录一致的 Codex 项目。",
+          "Select a Codex project that matches the issue workspace.",
+        ));
+        return;
+      }
+      codexProjectContext = {
+        codexProjectId: destination.id,
+        codexProjectKind: destination.projectKind ?? "local",
+        codexHostId: destination.hostId ?? "local",
+        workspacePath: destination.workspacePath,
+      };
+    }
     if (
-      projectCodexIdentities[task.projectId]?.codexProjectKind === "remote"
+      !launchProjectId
+      && projectCodexIdentities[task.projectId]?.codexProjectKind === "remote"
       && !codexProjectContext
     ) {
       setActionError(text(
@@ -3198,7 +3218,8 @@ export function App() {
     );
 
     if (
-      !projectless
+      !launchProjectId
+      && !projectless
       && task.developmentContext?.type === "worktree"
       && codexProjectContext?.codexProjectKind !== "remote"
     ) {
@@ -3231,6 +3252,13 @@ export function App() {
       }
     }
 
+    if (!standalone && !projectless && !codexProjectContext && !workspacePath) {
+      setActionError(text(
+        "请为本次启动选择 Codex 项目，或先在 Codex 中添加目标工作目录。",
+        "Select a Codex project for this launch, or add the target workspace in Codex first.",
+      ));
+      return;
+    }
     if (codexProjectContext?.codexProjectKind === "remote" && !codexProjectContext.workspacePath) {
       setActionError(text(
         "SSH 远程项目缺少精确工作目录映射。",
@@ -3272,9 +3300,11 @@ export function App() {
     });
   }
 
-  async function openTaskInHarness(task: Task, harness: AgentHarness, conversationId?: string) {
+  async function openTaskInHarness(
+    task: Task, harness: AgentHarness, conversationId?: string, launchProjectId?: string,
+  ) {
     if (harness === "codex-desktop") {
-      void openTaskInThread(task);
+      void openTaskInThread(task, launchProjectId);
       return;
     }
 
@@ -3944,6 +3974,9 @@ export function App() {
             )}
             onOpenThread={openThread}
             onOpenLegacyLocalThread={openLegacyLocalThread}
+            codexLaunchProjects={host === "codex"
+              ? (hostContext?.projects ?? []).filter((project) => project.workspacePath)
+              : []}
             onOpenInHarness={openTaskInHarness}
             onCopy={(text, message) => void copyText(text, message)}
             onCopyPrompt={copyTaskPrompt}

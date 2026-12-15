@@ -382,7 +382,9 @@ test("issues open an unsent native Codex composer in the confirmed project", () 
     /if \(!projectless && codexProjectKind === "remote"\) \{[\s\S]*?codexHostId = typeof payload\?\.codexHostId[\s\S]*?codexProjectWorkspacePath[\s\S]*?await waitForRemoteProject\(requestedProjectId, codexHostId, codexProjectWorkspacePath\);/,
   );
   assert.match(source, /const focusComposerNonce = crypto\.randomUUID\(\)/);
-  assert.match(createThreadSource, /type: "navigate-to-route",\s*path: "\/",\s*state: \{\s*focusComposerNonce,\s*prefillPrompt: instruction,/);
+  assert.match(createThreadSource, /type: "navigate-to-route",\s*path: "\/",\s*state: \{\s*focusComposerNonce,\s*prefillPrompt,/);
+  assert.match(createThreadSource, /codexProjectId: lastNativeProjectId,/);
+  assert.match(createThreadSource, /JSON\.stringify\(projectContext\)/);
   assert.match(createThreadSource, /type: "taskboard:thread-prepared", payload: \{ taskId \}/);
   assert.doesNotMatch(createThreadSource, /start-task-conversation|previousThreadId|threadId:/);
   assert.match(webApp, /title: task\.title,/);
@@ -390,6 +392,47 @@ test("issues open an unsent native Codex composer in the confirmed project", () 
   assert.match(webApp, /type: "taskboard:create-thread"/);
   assert.match(webApp, /codexProjectWorkspacePath: codexProjectContext\?\.workspacePath/);
   assert.match(webApp, /workspacePath,/);
+});
+
+test("a task launch carries the confirmed Web identity after switching from another project", async () => {
+  const messages = [];
+  const projectSwitches = [];
+  const start = source.indexOf("async function createThreadForTask");
+  const createThread = vm.runInNewContext(`(${source.slice(
+    start, source.indexOf("function buildAutomationHostPayload", start),
+  )})`, {
+    pendingThreadCreation: null,
+    lastNativeProjectId: "agent-project",
+    window: {
+      electronBridge: { sendMessageFromView: (message) => projectSwitches.push(message) },
+    },
+    crypto: { randomUUID: () => "nonce" },
+    resolveNativeProject: async (projectId, targetRoot) => ({ projectId, targetRoot }),
+    waitForNativeProject: async (root, id) => {
+      assert.equal(root, "/projects/no-code");
+      assert.equal(id, "web-project");
+      return id;
+    },
+    closeTaskboard: () => {},
+    postToFrame: (message) => messages.push(message),
+    dispatchHostMessage: (message) => messages.push(message),
+  });
+
+  await createThread({
+    taskId: "task-id",
+    identifier: "WEB-1",
+    title: "Web smoke check",
+    instruction: "Handle WEB-1",
+    codexProjectId: "web-project",
+    workspacePath: "/projects/no-code",
+  });
+
+  assert.equal(projectSwitches[0]?.root, "/projects/no-code");
+  assert.equal(messages[0]?.type, "navigate-to-route");
+  assert.match(messages[0].state.prefillPrompt, /^Handle WEB-1/);
+  assert.match(messages[0].state.prefillPrompt, /"codexProjectId":"web-project"/);
+  assert.match(messages[0].state.prefillPrompt, /"workspacePath":"\/projects\/no-code"/);
+  assert.equal(messages[1]?.type, "taskboard:thread-prepared");
 });
 
 test("the standalone web page opens linked Codex tasks through the app deep link", () => {

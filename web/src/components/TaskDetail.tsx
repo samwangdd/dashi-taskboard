@@ -144,7 +144,10 @@ interface TaskDetailProps {
   ) => Promise<RelationMutationResult>;
   onOpenThread: (binding: CodexThreadBinding) => void;
   onOpenLegacyLocalThread: (threadId: string) => void;
-  onOpenInHarness: (task: Task, harness: AgentHarness, conversationId?: string) => void;
+  codexLaunchProjects: ReadonlyArray<{ id: string; name: string; workspacePath?: string }>;
+  onOpenInHarness: (
+    task: Task, harness: AgentHarness, conversationId?: string, codexProjectId?: string,
+  ) => void;
   onCopy: (text: string, announcement: string) => void;
   onCopyPrompt: (task: Task) => void;
   openingThread: boolean;
@@ -508,6 +511,7 @@ export function TaskDetail({
   onRemoveRelation,
   onOpenThread,
   onOpenLegacyLocalThread,
+  codexLaunchProjects,
   onOpenInHarness,
   onCopy,
   onCopyPrompt,
@@ -516,6 +520,7 @@ export function TaskDetail({
 }: TaskDetailProps) {
   const { language, locale, text } = useTaskboardI18n();
   const [currentTask, setCurrentTask] = useState(task);
+  const [codexLaunchProjectId, setCodexLaunchProjectId] = useState("");
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description);
   const [descriptionSegments, setDescriptionSegments] = useState<InlineMediaSegment[]>(
@@ -1806,6 +1811,20 @@ export function TaskDetail({
           </div>
 
           <aside className="issue-properties" aria-label={text("议题属性", "Issue properties")}>
+            {codexLaunchProjects.length > 0 && (
+              <label>
+                {text("本次启动的 Codex 项目", "Codex project for this launch")}
+                <select
+                  value={codexLaunchProjectId}
+                  onChange={(event) => setCodexLaunchProjectId(event.target.value)}
+                >
+                  <option value="">{text("使用看板项目映射", "Use board project mapping")}</option>
+                  {codexLaunchProjects.map(({ id, name, workspacePath }) => (
+                    <option key={id} value={id}>{name} · {workspacePath}</option>
+                  ))}
+                </select>
+              </label>
+            )}
             <div className="detail-primary-actions">
               <div className="detail-harness-menu" ref={harnessMenuRef}>
                 <div className="detail-harness-split-action">
@@ -1813,7 +1832,7 @@ export function TaskDetail({
                     className="detail-open-thread-action"
                     type="button"
                     disabled={openingThread}
-                    onClick={() => onOpenInHarness(currentTask, selectedHarness)}
+                    onClick={() => onOpenInHarness(currentTask, selectedHarness, undefined, codexLaunchProjectId)}
                   >
                     <AgentHarnessIcon harness={selectedHarness} />
                     <span>{openingThread ? "Opening…" : AGENT_HARNESSES.find(({ harness }) => harness === selectedHarness)?.label}</span>
@@ -1841,7 +1860,7 @@ export function TaskDetail({
                         onClick={() => {
                           setSelectedHarness(harness);
                           setHarnessMenuOpen(false);
-                          onOpenInHarness(currentTask, harness);
+                          onOpenInHarness(currentTask, harness, undefined, codexLaunchProjectId);
                         }}
                       >
                         <AgentHarnessIcon harness={harness} />
