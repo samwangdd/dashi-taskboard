@@ -1270,6 +1270,7 @@
       || pendingThreadCreation
     ) return;
     pendingThreadCreation = taskId;
+    let projectContext;
     try {
       const bridge = window.electronBridge;
       if (!bridge || typeof bridge.sendMessageFromView !== "function") {
@@ -1287,6 +1288,12 @@
           ? payload.codexProjectWorkspacePath.trim()
           : "";
         await waitForRemoteProject(requestedProjectId, codexHostId, codexProjectWorkspacePath);
+        projectContext = {
+          codexProjectId: requestedProjectId,
+          codexProjectKind,
+          codexHostId,
+          workspacePath: codexProjectWorkspacePath,
+        };
       } else if (!projectless) {
         const target = await resolveNativeProject(requestedProjectId, workspacePath);
         if (!target) {
@@ -1301,8 +1308,17 @@
           root: targetRoot,
         });
         lastNativeProjectId = await waitForNativeProject(targetRoot, projectId);
+        projectContext = {
+          codexProjectId: lastNativeProjectId,
+          codexProjectKind: "local",
+          codexHostId: "local",
+          workspacePath: targetRoot,
+        };
       }
 
+      const prefillPrompt = projectContext
+        ? `${instruction}\n\nTaskboard selected Codex project context: ${JSON.stringify(projectContext)}. Before claiming, verify the current Codex session belongs to this project and workspace, and use its own CODEX_THREAD_ID for the binding.`
+        : instruction;
       closeTaskboard(false);
       const focusComposerNonce = crypto.randomUUID();
       await dispatchHostMessage({
@@ -1310,7 +1326,7 @@
         path: "/",
         state: {
           focusComposerNonce,
-          prefillPrompt: instruction,
+          prefillPrompt,
           ...(projectless ? { project: null } : {}),
         },
       });

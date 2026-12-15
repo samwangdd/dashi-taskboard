@@ -82,7 +82,7 @@ test("common issue mutations enter a Linear-style undo queue", () => {
 });
 
 test("issues expose processing conversations without manual binding", () => {
-  assert.match(detailSource, /onOpenInHarness\(currentTask, harness\)/);
+  assert.match(detailSource, /onOpenInHarness\(currentTask, harness, undefined, codexLaunchProjectId\)/);
   assert.match(detailSource, /AGENT_HARNESSES\.map/);
   assert.doesNotMatch(appSource, /detail-thread-button/);
   assert.doesNotMatch(detailSource, /输入对话 ID|解除 Codex 对话绑定|>绑定</);
